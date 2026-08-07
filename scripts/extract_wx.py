@@ -5,6 +5,8 @@ r"""通用微信文章提取脚本
 
 从微信公众号文章 HTML 中提取标题、作者和正文，输出为 Markdown。
 核心原理：微信正文编码在 content_noencode 变量里，是 JS 转义字符串（含十六进制 UTF-8）。
+
+检测微信验证页（硬停）：当页面被微信风控拦截时输出明确错误而非空内容。
 """
 import sys, re, html
 from bs4 import BeautifulSoup
@@ -13,13 +15,30 @@ def extract(pat, text, flags=0):
     m = re.search(pat, text, flags)
     return html.unescape(m.group(1).strip()) if m else None
 
+def is_verification_page(raw, body=""):
+    """检测是否命中微信验证页（风控拦截）。命中返回 True。"""
+    signals = [
+        'wappoc_appmsgcaptcha',     # 验证页重定向
+        '当前环境异常',             # 验证提示（常用）
+        '完成验证后即可继续',       # 验证提示
+        '请完成验证',               # 验证提示变体
+        r'window\.__maxiuniad__',   # 兜底
+    ]
+    for s in signals:
+        if s in raw or s in body:
+            return True
+    # 页面过小且无正文（正常文章 2-4MB，验证页 ~18KB）
+    if len(raw) < 100000 and 'content_noencode' not in raw and not body:
+        return True
+    return False
+
 raw = open(sys.argv[1], 'r', encoding='utf-8', errors='ignore').read()
 
 # 提取标题和作者
 title = html.unescape(extract(r'<h1[^>]*>(.*?)</h1>', raw, re.S) or
-         extract(r'var msg_title\s*=\s*["\']([^"\']+)["\']', raw) or '未知标题')
+         extract(r'var msg_title\s*=\s*["\']([^"\']+)["\']', raw) or '')
 author = (extract(r'id="js_name"[^>]*>\s*([^<]+?)\s*<', raw) or
-          extract(r'var nickname\s*=\s*["\']([^"\']+)["\']', raw) or '未知')
+          extract(r'var nickname\s*=\s*["\']([^"\']+)["\']', raw) or '')
 
 # 解码 content_noencode（关键步骤）
 idx = raw.find('content_noencode')
@@ -49,6 +68,15 @@ if idx != -1:
     raw_content = ''.join(content)
     if '<section' in raw_content or '<p' in raw_content or '<img' in raw_content:
         body_html = html.unescape(raw_content)
+
+# 硬停检测：命中微信验证页则明确报错，不产出伪造成功
+if is_verification_page(raw, body_html or ''):
+    print("!!! 微信风控验证拦截：无法提取正文。")
+    print("    该文章被微信验证页（wappoc_appmsgcaptcha）保护，自动化方法无法绕过。")
+    print("    应对：请在手机微信中打开原文手动复制；或换个 IP/稍后再试（验证常为临时性）。")
+    print("TITLE:", title or "(无标题)")
+    print("AUTHOR:", author)
+    sys.exit(2)
 
 # fallback: 如果 content_noencode 不存在，尝试 rich_media_content
 if not body_html:
@@ -86,10 +114,14 @@ md = re.sub(r'\n{3,}', '\n\n', md)
 md = re.sub(r'!\[圖片\]\(\)', '', md)
 
 # 清理标题里的 HTML 标签（如 <span class="js_title_inner">）
-import re as _re
-_clean_title = _re.sub(r'<[^>]+>', '', title).strip()
+_clean_title = re.sub(r'<[^>]+>', '', title).strip()
 if not _clean_title:
     _clean_title = title
+    if not _clean_title:
+        # 既无标题又无正文且页面在 2-4MB？可能是纯图片文章
+        if len(md.strip()) < 50 and not body_html:
+            print("!!! 未能提取到正文标题与内容（可能是纯图片文章或页面结构异常）。")
+            sys.exit(3)
 title = _clean_title
 
 with open(sys.argv[2], 'w', encoding='utf-8') as f:

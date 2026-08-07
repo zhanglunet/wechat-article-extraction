@@ -259,6 +259,10 @@ python3 /tmp/extract_wx.py /tmp/wx_b.html /tmp/wx_b.md
 
 ## 常见问题
 
+### Q: 抓取后遇到微信验证页拦截（wappoc_appmsgcaptcha）
+
+**A:** 这是微信的**条件性/间歇性**风控验证——按 IP/设备指纹/请求频率触发，**不是某篇文章的固定属性**。症状：页面 ~18KB、内容为"当前环境异常，完成验证后即可继续访问"、无 `content_noencode`、重定向到 `mp/weappoc_appmsgcaptcha`。`extract_wx.py` 已内置硬停检测（命中即返回非零退出码并明确提示，不产出伪造内容）。**应对**：① 换网络/IP 重试（最常见有效）② 稍后再试 ③ 控制抓取频率 ④ 在手机微信 App 手动复制兜底。
+
 ### Q: curl 抓取到的 HTML 只有几 KB
 **A:** 可能是微信反爬。确保 User-Agent 正确（用 Chrome UA），加 `--compressed`。如果仍然为空，尝试加 `--cookie` 模拟登录态。
 

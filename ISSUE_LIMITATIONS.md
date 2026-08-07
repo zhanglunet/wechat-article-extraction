@@ -1,6 +1,22 @@
 # WeChat Article Extraction Limitations Report
 
-## Summary
+## ⚠️ Important Update (2026-08-08)
+
+**Maintainer verification:** The two URLs reported below as "hard anti-bot barrier" (`eDSrSusdHLBBjWjyVprO_A`, `Prvh2twtiyS6em8Wk2JP0Q`) were **re-tested on 2026-08-08 and both extracted normally** (2-4MB, valid `content_noencode`, real article titles):
+
+- `eDSrSusdHLBBjWjyVprO_A` → 《一天1100通售后电话，AI如何释放156 万元人工服务产能？》
+- `Prvh2twtiyS6em8Wk2JP0Q` → 《OpenAI 疯狂白送，DeepSeek 反手涨价，GPT-6 下周见？》
+
+**Conclusion:** The `wappoc_appmsgcaptcha` verification barrier is **conditional / intermittent** — triggered per IP / fingerprint / rate-limit thresholds, NOT a permanent property of specific articles. It can appear for any article under some environments and resolve under others. It is a real risk to handle, but it is **not** "completely unextractable."
+
+**Resolution added (see matching code changes):**
+1. `scripts/extract_wx.py` now includes hard-stop detection for verification pages — it prints a clear error and exits non-zero instead of emitting an empty/fake extraction.
+2. `GUIDE.md` / `SKILL.md` gained a "微信验证页拦截" troubleshooting entry + user guidance.
+3. Guidance: retry from a different IP / network, or manually copy in the WeChat app. Verification is often lifted on retry.
+
+**Reported limitation (for historical context, describing the environment where it occurred):**
+
+---
 
 During testing and deployment of this skill for extracting WeChat MP (mp.weixin.qq.com/s/...) articles, I encountered severe limitations that affect the practical usability of automated extraction.
 
